@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Dynamic Heatmap</title>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.3/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.3/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.heat/dist/leaflet-heat.js"></script>
+
+    <style>
+        #map { width: 1400px; height: 800px; }
+        body { margin: 0; }
+    </style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<script>
+// ---------------------------
+// Map
+// ---------------------------
+var map = L.map('map').setView([47.570274, 7.587652], 18);
+
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+// ---------------------------
+// Invisible polygon helper
+// ---------------------------
+function invisiblePolygon(coords) {
+    return L.polygon(coords, {
+        color: 'transparent',
+        fillOpacity: 0,
+        opacity: 0
+    }).addTo(map);
+}
+
+// ---------------------------
+// Polygons
+// ---------------------------
+var excludePolygon = invisiblePolygon([
+    [47.573001392090852,7.583872517657536],
+    [47.570997105983906,7.583651523863408],
+    [47.570901560451823,7.586389447918667],
+    [47.572143638772786,7.586625475854464],
+    [47.573035369143881,7.586625475854464],
+    [47.575933387983262,7.586082611602128],
+    [47.5782262123168,7.585775775285589],
+    [47.578273978422779,7.585728569698429],
+    [47.578258056392301,7.583061454023914],
+    [47.576060769746881,7.583226673578972],
+    [47.573001392090852,7.583872517657536]
+]);
+
+var norvatisPolygon = invisiblePolygon([
+    [47.571096024199804,7.583567200998307],
+    [47.572012669297692,7.583750390993843],
+    [47.572877802762569,7.583765656826806],
+    [47.574226970475223,7.583567200998307],
+    [47.575565804835058,7.583231352673154],
+    [47.575771776313708,7.583109226009463],
+    [47.576121925968025,7.582910770180963],
+    [47.576163119891071,7.581781098541815],
+    [47.576647146059244,7.578865324446173],
+    [47.576358790582937,7.576209069510877],
+    [47.571394708072553,7.579231704437249],
+    [47.571528600290137,7.579842337755707],
+    [47.571713988949348,7.580025527751245],
+    [47.571683090885031,7.580895680230049],
+    [47.571188719377083,7.581262060221126],
+    [47.571075425249241,7.581949022704392],
+    [47.571065125770915,7.582712314352464],
+    [47.571240216626904,7.582895504348002],
+    [47.571085724725521,7.583292416004999],
+    [47.571096024199804,7.583567200998307]
+]);
+
+var parkPolygon = invisiblePolygon([
+    [47.570399787550613,7.586935932875914],
+    [47.570119672143896,7.586978154486096],
+    [47.570176644890353,7.589004791774937],
+    [47.570290590197366,7.589870334783711],
+    [47.570357058178644,7.58984922397862],
+    [47.570390292137631,7.586950006745973],
+    [47.570399787550613,7.586935932875914]
+]);
+
+// ---------------------------
+// 15m invisible circles
+// ---------------------------
+var circles = [];
+
+function addCircle(lat, lng) {
+    circles.push(
+        L.circle([lat, lng], {
+            radius: 15,      // meters
+            opacity: 0,
+            fillOpacity: 0
+        }).addTo(map)
+    );
+}
+
+// centers
+addCircle(47.5706582825, 7.5902926337);
+addCircle(47.5703227033, 7.5891595304);
+addCircle(47.5705597033, 7.5879228275);
+addCircle(47.5706369082, 7.5870259306);
+addCircle(47.5702508826, 7.5863950100);
+addCircle(47.5704783251, 7.5879537550);
+addCircle(47.5703239147, 7.5866084096);
+addCircle(47.5707746248, 7.5866764501);
+
+// ---------------------------
+// Heat layers (different colors)
+// ---------------------------
+var heatCircles = L.heatLayer([], {
+    radius: 15,
+    blur: 25,
+    gradient: {0.2:"orange",0.5:"red",1:"darkred"}
+}).addTo(map);
+
+var heatNorvatis = L.heatLayer([], {
+    radius: 15,
+    blur: 25,
+    gradient: {0.2:"yellow",0.6:"orange",1:"red"}
+}).addTo(map);
+
+var heatPark = L.heatLayer([], {
+    radius: 15,
+    blur: 25,
+    gradient: {0.2:"lightgreen",0.6:"lime",1:"green"}
+}).addTo(map);
+
+var heatOutside = L.heatLayer([], {
+    radius: 15,
+    blur: 25,
+    gradient: {0.2:"lightblue",0.6:"deepskyblue",1:"blue"}
+}).addTo(map);
+
+// ---------------------------
+// Helpers
+// ---------------------------
+function inside(point, polygon) {
+    var x = point.lng, y = point.lat;
+    var inside = false;
+    var pts = polygon.getLatLngs()[0];
+
+    for (var i=0,j=pts.length-1;i<pts.length;j=i++) {
+        var xi=pts[i].lng, yi=pts[i].lat;
+        var xj=pts[j].lng, yj=pts[j].lat;
+        var intersect=((yi>y)!=(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi);
+        if(intersect) inside=!inside;
+    }
+    return inside;
+}
+
+function insideAnyCircle(p) {
+    return circles.some(c => c.getLatLng().distanceTo(p) <= c.getRadius());
+}
+
+// ---------------------------
+// Drawing logic
+// ---------------------------
+var draw=true;
+var intensity={};
+
+map.on({
+    movestart:()=>draw=false,
+    moveend:()=>draw=true,
+    mousemove:e=>{
+        if(!draw) return;
+        var p=e.latlng;
+
+        if(inside(p,excludePolygon)) return;
+
+        if(insideAnyCircle(p)) {
+            heatCircles.addLatLng([p.lat,p.lng,8]);
+        }
+        else if(inside(p,parkPolygon)) {
+            heatPark.addLatLng([p.lat,p.lng,5]);
+        }
+        else if(inside(p,norvatisPolygon)) {
+            heatNorvatis.addLatLng([p.lat,p.lng,7]);
+        }
+        else {
+            var k=p.lat.toFixed(5)+","+p.lng.toFixed(5);
+            if((intensity[k]||0)<3){
+                heatOutside.addLatLng([p.lat,p.lng,1]);
+                intensity[k]=(intensity[k]||0)+1;
+            }
+        }
+    }
+});
+</script>
+</body>
+</html>
